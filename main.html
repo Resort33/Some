@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>EduRepo — Платформа для студентів</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+    <div id="auth-page" class="flex items-center justify-center min-h-screen">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-96 border border-gray-200">
+            <h1 id="auth-title" class="text-3xl font-black mb-6 text-center text-slate-800">Вхід</h1>
+            <div id="auth-error" class="hidden bg-red-100 text-red-600 p-3 rounded-lg mb-4 text-xs text-center font-bold"></div>
+            
+            <input id="auth-login" type="text" placeholder="Логін" class="w-full p-3 border mb-4 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50">
+            <input id="auth-pass" type="password" placeholder="Пароль" class="w-full p-3 border mb-6 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 bg-gray-50">
+            
+            <button onclick="handleAuth()" id="auth-btn" class="w-full bg-blue-600 text-white py-3 rounded-xl font-black hover:bg-blue-700 transition transform active:scale-95 shadow-lg shadow-blue-200">УВІЙТИ</button>
+            <button onclick="toggleAuth()" id="toggle-btn" class="w-full mt-4 text-slate-500 text-sm hover:text-blue-600 transition">Немає акаунту? Реєстрація</button>
+        </div>
+    </div>
+
+    <div id="main-page" class="hidden flex h-screen overflow-hidden">
+        <aside class="w-80 bg-slate-900 text-white p-6 flex flex-col shadow-2xl">
+            <div class="text-3xl font-black mb-10 text-blue-400 tracking-tighter">EduRepo</div>
+            
+            <div class="space-y-3 mb-8">
+                <button onclick="createInst()" class="w-full bg-emerald-600 hover:bg-emerald-500 p-3 rounded-xl text-sm font-black transition shadow-lg shadow-emerald-900/20">+ НОВИЙ ЗАКЛАД</button>
+                <button onclick="joinInst()" class="w-full bg-slate-800 hover:bg-slate-700 p-3 rounded-xl text-sm font-black transition border border-slate-700">ПРИЄДНАТИСЯ</button>
+            </div>
+
+            <div class="text-[10px] font-bold text-slate-500 mb-4 uppercase tracking-widest">Мої заклади</div>
+            <div id="inst-list" class="flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar"></div>
+            
+            <div class="mt-4 pt-6 border-t border-slate-800">
+                <div id="user-display" class="text-xs text-slate-400 mb-3 truncate font-bold uppercase tracking-tighter"></div>
+                <button onclick="logout()" class="w-full bg-red-500/10 text-red-400 py-2 rounded-lg text-xs font-black hover:bg-red-500/20 transition border border-red-500/20">ВИЙТИ</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col bg-slate-50">
+            <div id="sub-bar" class="bg-white border-b p-4 flex gap-3 overflow-x-auto hidden shadow-sm"></div>
+            <div id="content" class="flex-1 p-8 overflow-y-auto">
+                <div class="flex flex-col items-center justify-center h-full text-slate-300">
+                    <div class="text-8xl mb-4 opacity-20">🏫</div>
+                    <p class="text-xl font-black uppercase tracking-widest">Оберіть заклад зліва</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:5000/api";
+        let user = JSON.parse(localStorage.getItem('user'));
+        let mode = 'login';
+        let curInstId = null;
+
+        // Перевірка при старті
+        if(user) showMain();
+
+        function toggleAuth() {
+            mode = mode === 'login' ? 'register' : 'login';
+            document.getElementById('auth-title').innerText = mode === 'login' ? 'Вхід' : 'Реєстрація';
+            document.getElementById('auth-btn').innerText = mode === 'login' ? 'УВІЙТИ' : 'ЗАРЕЄСТРУВАТИСЯ';
+            document.getElementById('toggle-btn').innerText = mode === 'login' ? 'Немає акаунту? Реєстрація' : 'Вже є акаунт? Увійти';
+        }
+
+        async function handleAuth() {
+            const login = document.getElementById('auth-login').value;
+            const password = document.getElementById('auth-pass').value;
+            const err = document.getElementById('auth-error');
+            
+            err.classList.add('hidden');
+            const res = await fetch(`${API}/${mode}`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({login, password})
+            });
+            const data = await res.json();
+            if(res.ok) {
+                user = data;
+                localStorage.setItem('user', JSON.stringify(user));
+                showMain();
+            } else { 
+                err.innerText = data.error; 
+                err.classList.remove('hidden');
+            }
+        }
+
+        function showMain() {
+            document.getElementById('auth-page').classList.add('hidden');
+            document.getElementById('main-page').classList.remove('hidden');
+            document.getElementById('user-display').innerText = `Користувач: ${user.login}`;
+            loadInsts();
+        }
+
+        function logout() {
+            if(confirm("Вийти з акаунту?")) {
+                localStorage.removeItem('user');
+                location.reload();
+            }
+        }
+
+        async function loadInsts() {
+            const res = await fetch(`${API}/institutions?user_id=${user.id}`);
+            const data = await res.json();
+            document.getElementById('inst-list').innerHTML = data.map(i => `
+                <div class="group flex items-center justify-between p-4 rounded-xl bg-slate-800/40 hover:bg-slate-800 transition cursor-pointer border border-transparent hover:border-slate-700">
+                    <div onclick="selectInst(${i.id}, '${i.name}')" class="flex-1 truncate">
+                        <div class="font-black text-sm">${i.name}</div>
+                        <div class="text-[9px] text-slate-500 uppercase tracking-tighter">${i.role} • Код: ${i.invite_code}</div>
+                    </div>
+                    ${i.role === 'owner' ? `<button onclick="deleteItem('institutions', ${i.id}, loadInsts)" class="opacity-0 group-hover:opacity-100 text-red-500 px-2 font-bold hover:scale-125 transition">✕</button>` : ''}
+                </div>
+            `).join('');
+        }
+
+        async function selectInst(id, name) {
+            curInstId = id;
+            const res = await fetch(`${API}/subjects?inst_id=${id}`);
+            const subs = await res.json();
+            const bar = document.getElementById('sub-bar');
+            bar.classList.remove('hidden');
+            bar.innerHTML = subs.map(s => `
+                <div class="flex items-center bg-slate-100 rounded-xl px-4 py-2 gap-3 border border-slate-200">
+                    <button onclick="loadFiles(${s.id}, '${s.name}')" class="text-xs font-black text-slate-700 uppercase tracking-tighter">${s.name}</button>
+                    <button onclick="deleteItem('subjects', ${s.id}, () => selectInst(${id}, '${name}'))" class="text-red-400 hover:text-red-600 text-xs transition">✕</button>
+                </div>
+            `).join('') + `<button onclick="addSubject()" class="text-blue-600 text-xs font-black px-4 hover:underline transition">+ ПРЕДМЕТ</button>`;
+            
+            document.getElementById('content').innerHTML = `
+                <div class="flex flex-col items-center justify-center h-full text-slate-300">
+                    <h2 class="text-4xl font-black text-slate-800 mb-2">${name}</h2>
+                    <p class="uppercase text-xs font-bold tracking-widest text-slate-400">Оберіть предмет на панелі зверху</p>
+                </div>`;
+        }
+
+        async function loadFiles(subId, subName) {
+            const res = await fetch(`${API}/files?sub_id=${subId}`);
+            const files = await res.json();
+            document.getElementById('content').innerHTML = `
+                <div class="flex justify-between items-center mb-10">
+                    <h2 class="text-2xl font-black uppercase text-slate-800 tracking-tighter">📘 ${subName}</h2>
+                    <button onclick="document.getElementById('fup').click()" class="bg-blue-600 text-white px-6 py-3 rounded-xl font-black text-sm shadow-xl shadow-blue-200 hover:bg-blue-700 transition active:scale-95 tracking-widest">ЗАВАНТАЖИТИ ФАЙЛ</button>
+                    <input type="file" id="fup" class="hidden" onchange="uploadFile(${subId}, '${subName}')">
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    ${files.map(f => `
+                        <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between group hover:shadow-md transition">
+                            <div class="flex items-center gap-4 overflow-hidden">
+                                <div class="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-2xl">📄</div>
+                                <div class="overflow-hidden">
+                                    <div class="font-black text-sm truncate text-slate-700" title="${f.name}">${f.name}</div>
+                                    <div class="text-[10px] text-slate-400 uppercase font-bold tracking-tighter">Студент: ${f.uploader_name}</div>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <a href="${API}/download/${f.name}" download class="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition" title="Скачати">📥</a>
+                                <button onclick="deleteItem('files', ${f.id}, () => loadFiles(${subId}, '${subName}'))" class="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition" title="Видалити">✕</button>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>`;
+        }
+
+        async function deleteItem(type, id, callback) {
+            if(!confirm("Ви впевнені? Ця дія незворотна!")) return;
+            await fetch(`${API}/${type}?id=${id}`, { method: 'DELETE' });
+            callback();
+        }
+
+        async function uploadFile(sid, sname) {
+            const fileInput = document.getElementById('fup');
+            if(fileInput.files.length === 0) return;
+            
+            const fd = new FormData();
+            fd.append('file', fileInput.files[0]);
+            fd.append('sub_id', sid);
+            fd.append('user_name', user.login);
+            
+            await fetch(`${API}/upload`, {method: 'POST', body: fd});
+            loadFiles(sid, sname);
+        }
+
+        async function createInst() {
+            const name = prompt("Назва вашого навчального закладу:");
+            if(name) {
+                await fetch(`${API}/institutions`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:user.id, name})});
+                loadInsts();
+            }
+        }
+
+        async function joinInst() {
+            const code = prompt("Введіть код доступу:");
+            if(code) {
+                const res = await fetch(`${API}/join`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:user.id, code})});
+                if(res.ok) loadInsts(); else alert("Заклад не знайдено!");
+            }
+        }
+
+        async function addSubject() {
+            const name = prompt("Назва нового предмета:");
+            if(name && curInstId) {
+                await fetch(`${API}/subjects`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({inst_id:curInstId, name})});
+                selectInst(curInstId, "Оновлено");
+            }
+        }
+    </script>
+</body>
+</html>
